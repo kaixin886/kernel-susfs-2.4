@@ -20,7 +20,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Xiaomi-MIX4-odin-susfs24-bakasu-lz4k-default-vm-99083-100-rcu-nocbs-debugfs-kcompressd-Q32-mglru-default-on-UNTESTED
+          name: Xiaomi-MIX4-odin-susfs24-bakasu-55f3dcb-57fcf098-d8d96fca-odin54adapt-lz4k-default-vm-99083-100-rcu-nocbs-debugfs-kcompressd-Q32-mglru-default-on-UNTESTED
           path: out/
           if-no-files-found: warn
           retention-days: 14

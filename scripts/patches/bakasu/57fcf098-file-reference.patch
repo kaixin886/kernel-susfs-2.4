@@ -1,0 +1,25 @@
+From 57fcf098ccd5c30a0cc364db38c35f21862254c5 Mon Sep 17 00:00:00 2001
+From: "Adam W. Willis" <return.of.octobot@gmail.com>
+Date: Sat, 31 Oct 2026 01:36:29 -0400
+Subject: [PATCH] kernel: Balance file references when reopening wrapped files
+ (https://github.com/tiann/KernelSU/pull/3958)
+
+[cherry-picked upstream commit
+https://github.com/tiann/KernelSU/commit/2fe188310309bd7a7c9b5a80beed6f14469c6cd2]
+---
+ kernel/infra/file_wrapper.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/kernel/infra/file_wrapper.c b/kernel/infra/file_wrapper.c
+index 89939867bc..13858421e6 100644
+--- a/kernel/infra/file_wrapper.c
++++ b/kernel/infra/file_wrapper.c
+@@ -59,6 +59,8 @@ static int ksu_wrapper_open(struct inode *ino, struct file *fp)
+         filp_close(orig_file, current->files);
+         return PTR_ERR(wrapper);
+     }
++    // The wrapper holds its own reference to orig_file.
++    fput(orig_file);
+     fp->private_data = wrapper;
+     const struct file_operations *new_fops = fops_get(&wrapper->ops);
+     replace_fops(fp, new_fops);

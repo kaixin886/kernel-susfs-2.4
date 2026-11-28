@@ -1,0 +1,40 @@
+diff --git a/kernel/hook/arm64/patch_memory.c b/kernel/hook/arm64/patch_memory.c
+index 8a70c1c..839eb03 100644
+--- a/kernel/hook/arm64/patch_memory.c
++++ b/kernel/hook/arm64/patch_memory.c
+@@ -100,6 +100,11 @@ unsigned long phys_from_virt(unsigned long addr, int *err)
+         pr_debug("Address 0x%lx maps to a PUD-level huge page\n", addr);
+         return __pud_to_phys(*pud) + ((addr & ~PUD_MASK));
+     }
++#elif defined(pud_sect)
++    if (pud_sect(*pud)) {
++        pr_debug("Address 0x%lx maps to a PUD-level huge page\n", addr);
++        return __pud_to_phys(*pud) + ((addr & ~PUD_MASK));
++    }
+ #endif
+ 
+     pmd = pmd_offset(pud, addr);
+@@ -109,6 +114,11 @@ unsigned long phys_from_virt(unsigned long addr, int *err)
+         pr_debug("Address 0x%lx maps to a PMD-level huge page\n", addr);
+         return __pmd_to_phys(*pmd) + ((addr & ~PMD_MASK));
+     }
++#elif defined(pmd_sect)
++    if (pmd_sect(*pmd)) {
++        pr_debug("Address 0x%lx maps to a PMD-level huge page\n", addr);
++        return __pmd_to_phys(*pmd) + ((addr & ~PMD_MASK));
++    }
+ #endif
+ 
+     if (pmd_none(*pmd) || pmd_bad(*pmd))
+@@ -344,7 +354,10 @@ int ksu_patch_text(void *dst, void *src, size_t len, int flags)
+         .flags = flags,
+     };
+ 
+-    return stop_machine(ksu_patch_text_cb, &info, cpu_online_mask);
++    ret = stop_machine(ksu_patch_text_cb, &info, cpu_online_mask);
++    if (ret)
++        pr_err("failed to patch kernel address 0x%lx: %d\n", (unsigned long)dst, ret);
++    return ret;
+ }
+ 
+ /*

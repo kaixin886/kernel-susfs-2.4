@@ -154,3 +154,18 @@ BakaSU 固定为用户选定的 [`sync-up` 提交 `55f3dcb11a0ce5b8aad3cb9763b20
 AOSP Clang 获取器 `scripts/fetch-aosp-clang.py` 校验固定 tag 对应提交 `29182889399818f97baa65ea238c80e8117981eb`，以 Gitiles 分目录抓取 `android-17.0.0_r1` 中的 `r596125` / 22.0.2 工具链；归档先过 gzip 与 tar 成员校验，失效时递归拆分并校验原始 Git blob ID。构建脚本固定 `SOURCE_DATE_EPOCH`、UTC/locale 与 Kbuild 版本字段，并将源码/输出路径映射为 `kernel-src` / `kernel-out`。这没有消除上述对象级差异。
 
 四轮日志均无编译错误；非致命告警为 `KSU_SUSFS changes choice state`、`thermal_core.c` 三条 `snprintf` fortify 警告，以及 MODPOST 的 `embms_tm_multicast_recv` static `EXPORT_SYMBOL` 警告。未进行 Xiaomi MIX 4（odin）实机刷写或启动测试，故不能据此保证可安全开机；SELinux 策略/布尔值/AVC 和重启回归仍需设备验证。
+
+
+## 2026-11-28：BakaSU 上游穩定性修正回移前審核
+
+- 目標 BakaSU 基底保持官方固定提交 [`55f3dcb11a0ce5b8aad3cb9763b200fe52efe218`](https://github.com/Baka-SU/BakaSU/commit/55f3dcb11a0ce5b8aad3cb9763b200fe52efe218)；不切換至 `main` 或 `dev`，也不修改 SUSFS 2.3 repository。
+- 官方 [`57fcf098ccd5c30a0cc364db38c35f21862254c5`](https://github.com/Baka-SU/BakaSU/commit/57fcf098ccd5c30a0cc364db38c35f21862254c5) 只改 `kernel/infra/file_wrapper.c`：在 `ksu_wrapper_open()` 成功建立持有自身引用的 wrapper 後，對臨時 `orig_file` 呼叫 `fput()`。固定 55f3 原始碼的該函式缺少這一行，補丁可乾淨套用；檔案其他釋放位置雖也有 `fput(orig_file)`，不能誤判為此修正已存在。
+- 官方 [`d8d96fca0586e852d7f14a1a8b808d03201b136c`](https://github.com/Baka-SU/BakaSU/commit/d8d96fca0586e852d7f14a1a8b808d03201b136c) 改 8 個 KernelSU 路徑（31 insertions、83 deletions），主要移除 process-marking、hook tracking、allowlist dump、input probe 及 patching 熱路徑的例行輸出，並把不支援 ioctl 訊息限流；精確官方 patch 對 55f3 可乾淨套用。它沒有修改 SELinux、root 權限判定或 allowlist 決策路徑；實機效能／功耗收益仍未測量。
+- 不能不加審核地照搬 d8 的 ARM64 patch-memory 片段：目標 Linux 核心固定為 [`50e0141b29b62be21632c768e4818348098ac6cd`](https://github.com/Inkypen79/kernel_xiaomi_odin/commit/50e0141b29b62be21632c768e4818348098ac6cd)，其 [`arch/arm64/include/asm/pgtable.h`](https://raw.githubusercontent.com/Inkypen79/kernel_xiaomi_odin/50e0141b29b62be21632c768e4818348098ac6cd/arch/arm64/include/asm/pgtable.h) 定義 `pmd_sect`，並在 4KB/三級頁表配置下定義 `pud_sect`，而沒有定義 `pmd_leaf` / `pud_leaf`。d8 刪除了 `#elif defined(pmd_sect)` / `#elif defined(pud_sect)` fallback，Linux 5.4 移植必須保留這兩個大頁解析分支；保留它們只將常規訊息降為 `pr_debug`。ARM64 patch 失敗診斷另應在 `stop_machine()` 返回後輸出，而非在 stop-machine 區段內輸出。
+
+
+## 2026-11-28：回移实现与静态验证
+
+已新增 `scripts/apply-bakasu-upstream-fixes.py`，构建时会确认 BakaSU HEAD 精确等于 `55f3dcb`、三份补丁 SHA 与路径集合固定，再依序检查并套用 `57fcf098`、`d8d96fca` 和 odin 5.4 适配。它验证 wrapper 仅释放一次临时文件引用、`pmd_sect`/`pud_sect` fallback 保留、失败日志位于 `stop_machine()` 返回之后，且不允许其他 KernelSU 路径变化。构建来源清单现在会记录三份补丁的 hash 与适配说明，AnyKernel3 ZIP 和 Actions artifact 名称标注这两项上游修正及 `UNTESTED`。
+
+校验器已在 `/tmp` 一次性复制的固定 BakaSU 源码上通过；另将真实 Manager #35262 提交 `7b65bde0710b5e7c6f755545cb15a4abd417f3a8` 按构建脚本方式应用到另一份临时副本后，三份内核补丁和 Manager 改动的组合范围检查也通过。`bash -n scripts/build-kernel.sh`、新校验器及既有 Python 工具的 `py_compile`、`git diff --check` 均通过；schedutil、MGLRU、LZ4K 与 VM 默认值回归脚本全部 PASS。环境没有 `actionlint`、PyYAML、Ruby YAML 或 Node YAML parser，因此没有本地 workflow YAML lint；CI 会执行 workflow 自身的解析和构建。云端完整编译尚待触发，且未进行 MIX 4 实机刷写或 A/B 测试。

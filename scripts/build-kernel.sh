@@ -17,6 +17,9 @@ KCOMPRESSD_RFC_URL="https://lore.kernel.org/lkml/20250430082651.3152444-1-qun-we
 BAKASU_REF="55f3dcb11a0ce5b8aad3cb9763b200fe52efe218"
 BAKASU_MANAGER_FIX_REF="7b65bde0710b5e7c6f755545cb15a4abd417f3a8"
 BAKASU_MANAGER_FIX_PATH="manager/app/src/main/java/org/bakasu/bakasu/ui/webui/WebViewInterface.kt"
+BAKASU_FILE_REF_PATCH="$ROOT/scripts/patches/bakasu/57fcf098-file-reference.patch"
+BAKASU_HOT_PATH_PATCH="$ROOT/scripts/patches/bakasu/d8d96fca-hot-path-logs.patch"
+BAKASU_ODIN54_ADAPTER="$ROOT/scripts/patches/bakasu/odin-5.4-arm64-compat.patch"
 BAKASU_URL="https://github.com/Baka-SU/BakaSU.git"
 SUSFS_UPSTREAM_URL="https://gitlab.com/simonpunk/susfs4ksu.git"
 SUSFS_UPSTREAM_BRANCH="gki-android12-5.10"
@@ -31,7 +34,7 @@ CLANG_DIR="clang-r596125"
 CLANG_VERSION_EXPECT="clang version 22.0.2"
 AK3_URL="https://github.com/osm0sis/AnyKernel3.git"
 AK3_REF="41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1"
-ZIP_NAME="Xiaomi-MIX4-odin-Los24-GApps-A17-k5.4.302-SUSFS2.4-BakaSU-sync-up-55f3dcb-SIDHashFix-DailyPower-LZ4K-VM-99083-100-RCU-NOCBS-DEBUGFS-Kcompressd-Q32-MGLRU-DefaultOn-UNTESTED.zip"
+ZIP_NAME="Xiaomi-MIX4-odin-Los24-GApps-A17-k5.4.302-SUSFS2.4-BakaSU-55f3dcb-57fcf098-d8d96fca-5.4adapt-SIDHashFix-DailyPower-LZ4K-VM-99083-100-RCU-NOCBS-DEBUGFS-Kcompressd-Q32-MGLRU-DefaultOn-UNTESTED.zip"
 JOBS="${JOBS:-$(nproc)}"
 IDLE_GOVERNOR="${IDLE_GOVERNOR:-teo}"
 
@@ -48,7 +51,8 @@ python3 "$ROOT/scripts/test-odin-mglru.py" --target-commit "$KERNEL_REF" || fail
 python3 "$ROOT/scripts/test_lz4k.py" || fail "LZ4K codec or 5.4 adapter regression failed"
 python3 "$ROOT/scripts/test-odin-memory-defaults.py" || fail "odin memory-default adapter regression failed"
 python3 -m py_compile "$ROOT/scripts/apply-kcompressd.py" "$ROOT/scripts/test-kcompressd-5.4.py" \
-  "$ROOT/scripts/apply-odin-memory-defaults.py" "$ROOT/scripts/test-odin-memory-defaults.py" || \
+  "$ROOT/scripts/apply-odin-memory-defaults.py" "$ROOT/scripts/test-odin-memory-defaults.py" \
+  "$ROOT/scripts/apply-bakasu-upstream-fixes.py" || \
   fail "kernel adapter Python tooling has syntax errors"
 [[ -s "$ROOT/port/kcompressd/mm/kcompressd.c" ]] || fail "missing Kcompressd worker source"
 
@@ -224,6 +228,12 @@ grep -Fq 'mainHandler.post { state.webView?.let(action) }' "$KSRC/KernelSU/$BAKA
 git -C "$KSRC/KernelSU" reset -q --mixed "$BAKASU_REF"
 [[ "$(git -C "$KSRC/KernelSU" diff --name-only)" == "$BAKASU_MANAGER_FIX_PATH" ]] || fail "BakaSU integration contains unexpected working-tree changes"
 BAKASU_MANAGER_PATCH_SHA256="$(git -C "$KSRC/KernelSU" diff --binary "$BAKASU_REF" -- "$BAKASU_MANAGER_FIX_PATH" | sha256sum | awk '{print $1}')"
+step "backport reviewed BakaSU file-reference and low-noise logging fixes"
+python3 "$ROOT/scripts/apply-bakasu-upstream-fixes.py" --source "$KSRC/KernelSU" || \
+  fail "BakaSU upstream fixes or Linux 5.4 compatibility checks failed"
+BAKASU_FILE_REF_PATCH_SHA256="$(sha256sum "$BAKASU_FILE_REF_PATCH" | awk '{print $1}')"
+BAKASU_HOT_PATH_PATCH_SHA256="$(sha256sum "$BAKASU_HOT_PATH_PATCH" | awk '{print $1}')"
+BAKASU_ODIN54_ADAPTER_SHA256="$(sha256sum "$BAKASU_ODIN54_ADAPTER" | awk '{print $1}')"
 RUNTIME_PROFILE_SHA256="$(sha256sum "$ROOT/scripts/odin-schedutil-fast-down.sh" | awk '{print $1}')"
 
 step "overlay verified SUSFS v2.4.0 port (upstream reference $SUSFS_UPSTREAM_REF)"
@@ -420,6 +430,13 @@ Target ROM label: Inkypen LineageOS 24.0 GApps / Android 17 (user-reported; devi
 BakaSU Manager #35262 WebView fix commit: $BAKASU_MANAGER_FIX_REF
 BakaSU Manager fix path: $BAKASU_MANAGER_FIX_PATH
 BakaSU Manager patch SHA-256: $BAKASU_MANAGER_PATCH_SHA256
+BakaSU upstream file-reference fix: https://github.com/Baka-SU/BakaSU/commit/57fcf098ccd5c30a0cc364db38c35f21862254c5
+BakaSU file-reference patch SHA-256: $BAKASU_FILE_REF_PATCH_SHA256
+BakaSU upstream hot-path logging fix: https://github.com/Baka-SU/BakaSU/commit/d8d96fca0586e852d7f14a1a8b808d03201b136c
+BakaSU hot-path logging patch SHA-256: $BAKASU_HOT_PATH_PATCH_SHA256
+BakaSU odin Linux 5.4 ARM64 compatibility adapter SHA-256: $BAKASU_ODIN54_ADAPTER_SHA256
+BakaSU ARM64 5.4 adapter: retains pmd_sect/pud_sect fallbacks; patch failure logging runs after stop_machine returns
+BakaSU static backport verifier: scripts/apply-bakasu-upstream-fixes.py passed on pinned $BAKASU_REF
 BakaSU Manager fix is source-only; the AnyKernel3 ZIP contains the kernel Image, not a Manager APK
 AOSP Clang repository: $AOSP_CLANG_URL
 AOSP Clang tag: $AOSP_CLANG_TAG

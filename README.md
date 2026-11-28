@@ -20,6 +20,7 @@
 - **RCU 回调 offload：** 保留 `CONFIG_RCU_NOCB_CPU=y`，启动参数加入 `rcu_nocbs=all`，把回调处理放入 RCU nocb kthreads；不启用会周期唤醒的 `rcu_nocb_poll`。这是配置项，不代表已经测得省电收益。
 - **既有低风险配置：** `CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y` 已在基线中启用；menu 与 TEO idle governors 均编入，构建默认使用 TEO。当前没有做本机 governor A/B 对照。
 - **SUSFS SID 修复：** SUSFS 过滤后的 context 继续经 Linux 5.4 `context_struct_to_sid()` 做 hash-aware 转换；未修改 enforcing、SELinux policy 或 BakaSU hide 行为。
+- **BakaSU 上游稳定性回移：** 基底仍固定在 `55f3dcb`。官方 [`57fcf098`](https://github.com/Baka-SU/BakaSU/commit/57fcf098ccd5c30a0cc364db38c35f21862254c5) 修正 `ksu_wrapper_open()` 的临时 file reference 释放；[`d8d96fca`](https://github.com/Baka-SU/BakaSU/commit/d8d96fca0586e852d7f14a1a8b808d03201b136c) 降低若干高频路径的例行日志并限流 unsupported-ioctl 诊断。odin Linux 5.4.302 的 ARM64 页表使用 `pmd_sect`/`pud_sect`，所以本地适配保留这两个大页 fallback，并把 patch failure 日志移到 `stop_machine()` 返回之后。构建时按 SHA 与变更路径校验补丁；不改 SELinux、root 授权判定或 allowlist 决策。该日志变更尚无设备性能/功耗 A/B 结果，不宣称收益。
 - **MGLRU min_ttl_ms：** 默认保持 `0`。重度多开用户可自行评估 `/sys/kernel/mm/lru_gen/min_ttl_ms=1000`；该建议不是本构建的强制值，也未做本机 A/B 验证。
 
 SUSFS 2.3 仍单独保存在 `kaixin886/odin-kernel-susfs`，不在此次修改范围内。
@@ -29,3 +30,5 @@ SUSFS 2.3 仍单独保存在 `kaixin886/odin-kernel-susfs`，不在此次修改�
 构建脚本会断言 `CONFIG_THERMAL`、CPU thermal、QTI thermal/DCVS、CPU isolate/hotplug/voltage cooling 和 BCL 保护仍启用；MGLRU 回归测试拒绝补丁触及 device thermal driver。没有移植其他机型的 OPP、电压、GPU、IRQ 或温控数值。静态配置断言不能证明实机 thermal throttling 或温度行为。
 
 构建脚本组合运行 schedutil、LZ4K、VM 默认值、Kcompressd、MGLRU 与 SUSFS/SID 回归；还检查 `CONFIG_DEBUG_FS`、RCU nocb 启动参数、zram Kconfig 未被改变、目标压缩算法和 VM 默认值、MGLRU 启动默认启用及运行时 kill switch、Kcompressd 默认 32 页/节点及零值关闭、热控选项、固定源码和补丁哈希。CI 完整编译 arm64 `Image` 并生成 AnyKernel3 ZIP；校验包内 `Image` 与单独构建的 `Image` 逐字节一致，并检查 ZIP 文件清单/哈希。完整实机测试仍须验证冷启动、重启、Termux、网络、相机/音频、休眠唤醒、zram 算法和 16 GiB 容量的 ROM init 协作、swapoff/内存压力、debugfs 统计挂载与读数、RCU callback 行为、Kcompressd 与 MGLRU 的开关及压力行为、温控限频和游戏帧时间，并做可回滚的 A/B/A。熄屏限频尚未实现：需先用 odin 各 CPUFreq policy 的实测 OPP/频点确定安全上限，再实现默认关闭的 freq_qos 开关，并核实 Scene/boost/thermal 交互。未完成实机 A/B/A 前不宣称省电或性能收益，包名保留 `UNTESTED`。
+
+新增的 BakaSU 检查器会断言固定 `55f3dcb` 基底、三个补丁的 SHA-256 与限定路径、`ksu_wrapper_open()` 对临时引用恰好释放一次，以及 ARM64 `pmd_sect`/`pud_sect` 大页 fallback 和 `stop_machine()` 返回后的失败日志位置。它是静态源码检查，不替代实际构建或设备启动测试。
