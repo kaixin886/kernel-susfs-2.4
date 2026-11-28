@@ -212,8 +212,10 @@ MAKE_ARGS=(
 step "integrate pinned BakaSU"
 curl -fsSL "https://raw.githubusercontent.com/Baka-SU/BakaSU/$BAKASU_REF/kernel/setup.sh" \
   -o "$WORK/bakasu-setup.sh"
-(cd "$KSRC" && bash "$WORK/bakasu-setup.sh" "$BAKASU_REF")
+(cd "$KSRC" && bash "$WORK/bakasu-setup.sh")
 [[ -d "$KSRC/KernelSU/.git" ]] || fail "BakaSU setup did not create KernelSU git checkout"
+git -C "$KSRC/KernelSU" fetch --no-tags origin "$BAKASU_REF" || fail "could not fetch pinned BakaSU source"
+[[ "$(git -C "$KSRC/KernelSU" rev-parse "$BAKASU_REF^{commit}")" == "$BAKASU_REF" ]] || fail "pinned BakaSU commit is unavailable"
 git -C "$KSRC/KernelSU" checkout --detach -q "$BAKASU_REF"
 [[ "$(git -C "$KSRC/KernelSU" rev-parse HEAD)" == "$BAKASU_REF" ]] || fail "BakaSU checkout is not pinned"
 
