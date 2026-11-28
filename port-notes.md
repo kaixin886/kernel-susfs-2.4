@@ -169,3 +169,10 @@ AOSP Clang 获取器 `scripts/fetch-aosp-clang.py` 校验固定 tag 对应提交
 已新增 `scripts/apply-bakasu-upstream-fixes.py`，构建时会确认 BakaSU HEAD 精确等于 `55f3dcb`、三份补丁 SHA 与路径集合固定，再依序检查并套用 `57fcf098`、`d8d96fca` 和 odin 5.4 适配。它验证 wrapper 仅释放一次临时文件引用、`pmd_sect`/`pud_sect` fallback 保留、失败日志位于 `stop_machine()` 返回之后，且不允许其他 KernelSU 路径变化。构建来源清单现在会记录三份补丁的 hash 与适配说明，AnyKernel3 ZIP 和 Actions artifact 名称标注这两项上游修正及 `UNTESTED`。
 
 校验器已在 `/tmp` 一次性复制的固定 BakaSU 源码上通过；另将真实 Manager #35262 提交 `7b65bde0710b5e7c6f755545cb15a4abd417f3a8` 按构建脚本方式应用到另一份临时副本后，三份内核补丁和 Manager 改动的组合范围检查也通过。`bash -n scripts/build-kernel.sh`、新校验器及既有 Python 工具的 `py_compile`、`git diff --check` 均通过；schedutil、MGLRU、LZ4K 与 VM 默认值回归脚本全部 PASS。环境没有 `actionlint`、PyYAML、Ruby YAML 或 Node YAML parser，因此没有本地 workflow YAML lint；CI 会执行 workflow 自身的解析和构建。云端完整编译尚待触发，且未进行 MIX 4 实机刷写或 A/B 测试。
+
+
+## 2026-11-28：云端完整构建结果（更新）
+
+首轮 run [#46109679070](https://github.com/kaixin886/kernel-susfs-2.4/actions/runs/46109679070) 在 BakaSU checkout 阶段失败：官方 setup 先检出默认分支后直接尝试 checkout 固定的 `55f3dcb`，但这个 commit/tree 并不在该 checkout 中；新增回移校验器尚未运行。已把流程改为先让 setup 完成 KernelSU wiring，再显式 `git fetch --no-tags origin 55f3dcb…`、核对 commit object 并 checkout；另在全新浅克隆中验证远端可直接取回该 commit 与 tree。
+
+修正后的 [run #46110576157](https://github.com/kaixin886/kernel-susfs-2.4/actions/runs/46110576157) 在 commit `ccda90a8b59c24b224812df82099d52fcf450b20` 全部成功：BakaSU 三份补丁与 5.4 检查通过，arm64 `Image` 完成编译，AnyKernel3 ZIP 完整性和镜像一致性检查通过，包内文件集为 29 项；Actions artifact 已上传（39,911,918 bytes，未过期）。CI 成功只证明该固定源码组合通过云端构建和打包校验，不代表 Xiaomi MIX 4 实机启动、性能或功耗已验证；仍需设备侧测试。
